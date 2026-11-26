@@ -98,6 +98,7 @@ const registerIpc = (): void => {
     return applied;
   });
   ipcMain.handle(Ipc.CREATURE_CONTEXT, (_event, request: CreatureContextRequestType) => hq.setCreatureContext(request));
+  ipcMain.handle(Ipc.CREATURE_GITHUB, (_event, creatureId: string, enabled: boolean) => hq.setCreatureGithub(creatureId, enabled));
   ipcMain.handle(Ipc.CREATURE_BUDGET, (_event, creatureId: string, weeklyUsd: number) => hq.setCreatureBudget(creatureId, weeklyUsd));
   ipcMain.handle(Ipc.BRAIN_HEALTH, (_event, creatureId: string) => hq.brainHealth(creatureId));
   ipcMain.handle(Ipc.SCHEDULE_SAVE, (_event, request: ScheduleSaveRequestType) => hq.saveSchedule(request));

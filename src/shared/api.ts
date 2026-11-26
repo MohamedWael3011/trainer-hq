@@ -103,6 +103,7 @@ export type HqApiType = {
   setOpenAtLogin: (enabled: boolean) => Promise<void>;
   setCreatureContext: (request: CreatureContextRequestType) => Promise<void>;
   setCreatureBudget: (creatureId: string, weeklyUsd: number) => Promise<void>;
+  setCreatureGithub: (creatureId: string, enabled: boolean) => Promise<void>;
   brainHealth: (creatureId: string) => Promise<BrainHealthType>;
   saveSchedule: (request: ScheduleSaveRequestType) => Promise<string>;
   deleteSchedule: (id: string) => Promise<void>;

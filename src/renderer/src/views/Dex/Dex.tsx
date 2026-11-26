@@ -89,7 +89,7 @@ const Dex = ({ state, creatureId }: PropsType) => {
             <b>Full auto still runs inside the guard</b>
             <ul>
               <li>Works in its own git worktree when its folder is a repo</li>
-              <li>Never pushes, force-resets, merges or rebases</li>
+              <li>{creature.github ? 'Commits, pushes and opens PRs on its own; never force-pushes or hard-resets' : 'Asks before a push; never force-pushes, force-resets, merges or rebases'}</li>
               <li>Blocks rm -rf, sudo and .env reads, plus your profile's deny list</li>
               <li>Stops at your profile's time limit per quest</li>
               <li>Pauses when your plan's usage limit is reached</li>
@@ -171,6 +171,24 @@ const Dex = ({ state, creatureId }: PropsType) => {
             </div>
           ))}
           {renderIf(!!currentModel && !currentFamily, <p className="muted">Using <code>{currentModel}</code> from creature.yaml.</p>)}
+        </div>
+      ))}
+
+      {renderIf(isClaude, (
+        <div className="dex-block">
+          <div className="eyebrow">GitHub</div>
+          <div className="dex-auto">
+            <button className="dex-auto-opt" aria-pressed={!creature.github} onClick={() => void window.hq.setCreatureGithub(creature.id, false)}>
+              <b>Ask first</b>
+              <span>Reads and commits under its normal rules. Asks you before every push.</span>
+              <code>default</code>
+            </button>
+            <button className="dex-auto-opt" aria-pressed={creature.github} onClick={() => void window.hq.setCreatureGithub(creature.id, true)}>
+              <b>Full GitHub</b>
+              <span>Runs any git and gh command without asking: branch, commit, push, open and update PRs.</span>
+              <code>force push, reset --hard and clean stay blocked</code>
+            </button>
+          </div>
         </div>
       ))}
 

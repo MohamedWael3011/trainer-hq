@@ -216,6 +216,7 @@ export const Ipc = {
   SKILL_INSTALL: 'skill:install',
   CREATURE_CONTEXT: 'creature:context',
   CREATURE_BUDGET: 'creature:budget',
+  CREATURE_GITHUB: 'creature:github',
   BRAIN_HEALTH: 'brain:health',
   SCHEDULE_SAVE: 'schedule:save',
   SCHEDULE_DELETE: 'schedule:delete',

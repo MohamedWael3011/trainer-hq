@@ -477,7 +477,7 @@ export class Hq {
       recapContext = `${origin}:\n\n${thread.recap}\n\nIf you need more than this, check your brain notes, git log or the files, or ask the user. Don't re-explore everything.`;
       this.threads.consumeRecap(thread.id);
     }
-    const systemPrompt = buildSystemPrompt(creature, this.profile, this.creatures, [threadContext, gitGuidance(cwd), recapContext].filter(Boolean).join('\n\n'));
+    const systemPrompt = buildSystemPrompt(creature, this.profile, this.creatures, [threadContext, gitGuidance(cwd, creature.github), recapContext].filter(Boolean).join('\n\n'));
     const agySession = stored?.startsWith(AGY_SESSION_PREFIX) ? stored.slice(AGY_SESSION_PREFIX.length) : undefined;
     const claudeSession = stored && !stored.startsWith(AGY_SESSION_PREFIX) ? stored.replace(BACKUP_SESSION_PREFIX, '') : undefined;
     const isClaudeEngine = engine.adapter === EngineAdapter.CLAUDE;
@@ -1149,6 +1149,11 @@ export class Hq {
   setCreatureContext(request: CreatureContextRequestType): void {
     if (!CONTEXT_OPTION_IDS.includes(request.option)) throw new Error('Unknown context option.');
     updateCreatureFile(this.creature(request.creatureId), { [request.option]: request.enabled });
+    this.reloadVault();
+  }
+
+  setCreatureGithub(creatureId: string, enabled: boolean): void {
+    updateCreatureFile(this.creature(creatureId), { github: enabled ? true : undefined });
     this.reloadVault();
   }
 

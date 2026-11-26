@@ -67,6 +67,15 @@ const CreatureControls = ({ state, creature }: PropsType) => {
           </select>
         </label>
       ))}
+      {renderIf(models.adapter === EngineAdapter.CLAUDE, (
+        <label className="cc-field" title="Full GitHub runs any git and gh command without asking (push, PRs). Force pushes, reset --hard and git clean stay blocked.">
+          <span>GitHub</span>
+          <select value={creature.github ? 'full' : 'ask'} onChange={(event) => void window.hq.setCreatureGithub(creature.id, event.target.value === 'full')}>
+            <option value="ask">Ask before push</option>
+            <option value="full">Full GitHub</option>
+          </select>
+        </label>
+      ))}
       <label className="cc-field" title={autonomy.desc}>
         <span>Autonomy</span>
         <select

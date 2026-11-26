@@ -99,6 +99,35 @@ describe('git push', () => {
   });
 });
 
+describe('full GitHub', () => {
+  const argsFor = (github: boolean) =>
+    planClaudeRun({
+      creature: { ...creature, autonomy: 'auto-edit', github, tools: { allow: ['Read'], ask: ['Bash(gh pr create:*)'], deny: ['Bash(git commit:*)', 'Write'] } } as unknown as CreatureType,
+      profile: { ...profile, guard: { ...profile.guard, alwaysDeny: ['Bash(git push --force:*)', 'Bash(git reset --hard:*)', 'Bash(git merge:*)', 'Bash(sudo:*)'], alwaysAsk: ['Bash(git push:*)'] } } as unknown as ProfileConfigType,
+      systemPrompt: 'hi', bridge, questId: 'quest-1234',
+    }).args;
+  const after = (args: string[], flag: string) => {
+    const start = args.indexOf(flag) + 1;
+    const end = args.findIndex((arg, index) => index >= start && arg.startsWith('--'));
+    return args.slice(start, end === -1 ? undefined : end);
+  };
+  const askRules = (args: string[]) => JSON.parse(args[args.indexOf('--settings') + 1]).permissions.ask;
+
+  it('runs git and gh without asking, but keeps destructive commands blocked', () => {
+    const args = argsFor(true);
+    expect(after(args, '--allowedTools')).toEqual(expect.arrayContaining(['Bash(git:*)', 'Bash(gh:*)']));
+    expect(after(args, '--disallowedTools')).toEqual(['Bash(git push --force:*)', 'Bash(git reset --hard:*)', 'Bash(sudo:*)', 'Write']);
+    expect(args.includes('--settings') ? askRules(args) : []).toEqual([]);
+  });
+
+  it('changes nothing when off', () => {
+    const args = argsFor(false);
+    expect(after(args, '--allowedTools')).not.toContain('Bash(git:*)');
+    expect(after(args, '--disallowedTools')).toContain('Bash(git commit:*)');
+    expect(askRules(args)).toEqual(['Bash(gh pr create:*)', 'Bash(git push:*)']);
+  });
+});
+
 describe('fallbackModel', () => {
   it('falls back to the lighter model only from heavier ones', () => {
     expect(fallbackModel(undefined, 'sonnet')).toBe('sonnet');

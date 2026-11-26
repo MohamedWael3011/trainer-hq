@@ -51,6 +51,8 @@ export type CreatureType = {
   artifacts: boolean;
   slashCommands: boolean;
   connectors: boolean;
+  // Full git and GitHub: commits, pushes and PRs run without asking (force pushes and hard resets stay blocked).
+  github: boolean;
   weeklyBudgetUsd?: number;
 };
 

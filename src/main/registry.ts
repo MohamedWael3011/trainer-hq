@@ -64,6 +64,7 @@ const parseCreature = (dir: string, index: number): CreatureType | null => {
     artifacts: typeof data.artifacts === 'boolean' ? data.artifacts : allow.some((rule) => ARTIFACT_TOOL.test(rule)),
     slashCommands: data.slashCommands !== false,
     connectors: data.connectors !== false,
+    github: data.github === true,
     weeklyBudgetUsd: Number.isFinite(budget) && budget > 0 ? budget : undefined,
   };
 };

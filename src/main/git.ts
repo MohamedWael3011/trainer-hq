@@ -51,7 +51,7 @@ export const defaultBranch = (cwd: string): string | undefined => {
 
 // How to do git and GitHub work from a headless run: no prompts, no editors, the right base branch,
 // and say what failed instead of quietly giving up.
-export const gitGuidance = (cwd: string): string => {
+export const gitGuidance = (cwd: string, fullAccess = false): string => {
   if (!isRepo(cwd)) return '';
   const base = defaultBranch(cwd);
   return [
@@ -59,6 +59,9 @@ export const gitGuidance = (cwd: string): string => {
     base
       ? `This repo's default branch is \`${base}\`. For new work, \`git fetch origin\` then branch from \`origin/${base}\`, and open pull requests with \`gh pr create --base ${base} --head <branch> --title ... --body ...\`. Don't base work on another branch (such as master) unless the user asks.`
       : 'Before branching or opening a pull request, find the default branch with `gh repo view --json defaultBranchRef -q .defaultBranchRef.name` and branch from `origin/<that branch>`; pass it to `gh pr create --base`.',
-    'Pushing asks the user for approval in Trainer HQ, so go ahead and run it when the task needs it. If a git or gh command is refused or fails (auth, permissions, conflicts), stop and tell the user exactly what failed and the command they can run, instead of giving up silently.',
+    fullAccess
+      ? 'You have full git and GitHub access: commit, push and open or update pull requests yourself without asking first. Force pushes, hard resets and git clean are still blocked.'
+      : 'Pushing asks the user for approval in Trainer HQ, so go ahead and run it when the task needs it.',
+    'If a git or gh command is refused or fails (auth, permissions, conflicts), stop and tell the user exactly what failed and the command they can run, instead of giving up silently.',
   ].join(' ');
 };

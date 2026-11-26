@@ -9,6 +9,12 @@ import { pushIfSupported, type FlagSupportType } from './engines/claudeFlags';
 const MS_PER_MINUTE = 60_000;
 const SETTINGS_FLAG = '--settings';
 const ARTIFACT_TOOL = /^Artifact/;
+// Full GitHub access: every git and gh command runs without asking...
+export const GITHUB_ALLOW = ['Bash(git:*)', 'Bash(gh:*)'];
+const GIT_RULE = /^Bash\((git|gh)[\s:)]/;
+// ...except the ones that throw work away or rewrite shared history.
+const GIT_DESTRUCTIVE = /--force|\bpush -f\b|reset --hard|git clean/;
+const liftedForGithub = (rule: string): boolean => GIT_RULE.test(rule) && !GIT_DESTRUCTIVE.test(rule);
 
 export type RunContextType = {
   artifacts: boolean;
@@ -151,16 +157,18 @@ export const planClaudeRun = (options: {
   const supports = options.supports ?? (() => true);
   const fullAuto = creature.autonomy === Autonomy.FULL_AUTO;
   const context = options.context ?? { artifacts: true, slashCommands: true, connectors: true };
-  const allow = context.artifacts ? creature.tools.allow : creature.tools.allow.filter((rule) => !ARTIFACT_TOOL.test(rule));
+  const github = !!creature.github;
+  const keep = (rule: string): boolean => !github || !liftedForGithub(rule);
+  const allow = [...(context.artifacts ? creature.tools.allow : creature.tools.allow.filter((rule) => !ARTIFACT_TOOL.test(rule))), ...(github ? GITHUB_ALLOW : [])];
   const compactWindow = autocompactWindow(profile.session.autocompactTokens, options.floorTokens);
   const canAsk = !options.unattended && supports(SETTINGS_FLAG);
   const askBeyondLimits = profile.guard.askBeyondLimits && canAsk;
-  const limits = [...profile.guard.alwaysDeny, ...creature.tools.deny];
+  const limits = [...profile.guard.alwaysDeny, ...creature.tools.deny].filter(keep);
   // Nobody can answer an unattended run, and without --settings a full-auto run would never ask: refuse instead.
-  const alwaysAsk = profile.guard.alwaysAsk ?? [];
+  const alwaysAsk = (profile.guard.alwaysAsk ?? []).filter(keep);
   const askable = canAsk || (!fullAuto && !options.unattended);
   const deny = [...(askBeyondLimits ? [] : limits), ...(askable ? [] : alwaysAsk)];
-  const ask = [...creature.tools.ask, ...(askBeyondLimits ? limits : []), ...(canAsk ? alwaysAsk : [])];
+  const ask = [...creature.tools.ask.filter(keep), ...(askBeyondLimits ? limits : []), ...(canAsk ? alwaysAsk : [])];
   const sharedDir = join(profile.vault, 'shared');
   const nestedRepos = subRepos(creature.cwd);
   const droppedLegacySession = nestedRepos.length > 0 && isWorktreeSession(resumeSessionId, profile.claudeConfigDir);

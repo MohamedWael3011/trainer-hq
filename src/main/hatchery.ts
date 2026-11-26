@@ -32,6 +32,7 @@ export const hatcheryCreature = (profile: ProfileConfigType, repos: string[]): C
   artifacts: false,
   slashCommands: true,
   connectors: true,
+  github: false,
 });
 
 export const buildHatchPrompt = (request: HatchRequestType, profile: ProfileConfigType, nextNo: number): string => {

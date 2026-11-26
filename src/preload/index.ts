@@ -111,6 +111,7 @@ const api: HqApiType = {
   setOpenAtLogin: (enabled: boolean): Promise<void> => ipcRenderer.invoke(Ipc.LOGIN_ITEM_SET, enabled),
   setCreatureContext: (request: CreatureContextRequestType): Promise<void> => ipcRenderer.invoke(Ipc.CREATURE_CONTEXT, request),
   setCreatureBudget: (creatureId: string, weeklyUsd: number): Promise<void> => ipcRenderer.invoke(Ipc.CREATURE_BUDGET, creatureId, weeklyUsd),
+  setCreatureGithub: (creatureId: string, enabled: boolean): Promise<void> => ipcRenderer.invoke(Ipc.CREATURE_GITHUB, creatureId, enabled),
   brainHealth: (creatureId: string): Promise<BrainHealthType> => ipcRenderer.invoke(Ipc.BRAIN_HEALTH, creatureId),
   saveSchedule: (request: ScheduleSaveRequestType): Promise<string> => ipcRenderer.invoke(Ipc.SCHEDULE_SAVE, request),
   deleteSchedule: (id: string): Promise<void> => ipcRenderer.invoke(Ipc.SCHEDULE_DELETE, id),
