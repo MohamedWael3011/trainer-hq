@@ -11,6 +11,8 @@ const STATS_FILE = 'stats.json';
 const HELD_FILE = 'held.json';
 const KEEP_QUESTS = 200;
 const KEEP_EVENTS = 400;
+const TOOL_OUTPUT_KEEP = 1_500;
+const DETAIL_QUESTS = 25;
 const TITLE_LIMIT = 90;
 const DAYS = 14;
 const MS_PER_DAY = 86_400_000;
@@ -97,6 +99,25 @@ export class QuestStore {
     if (!quest) return;
     quest.events.push({ ...event, at: Date.now() });
     if (quest.events.length > KEEP_EVENTS) quest.events.splice(0, quest.events.length - KEEP_EVENTS);
+    this.persist();
+    this.onChange();
+  }
+
+  // What the windows get on every change. Expandable tool details are only kept for recent chats,
+  // since the whole list is re-sent while a reply streams.
+  listForState(): QuestType[] {
+    return this.list().map((quest, index) => (index < DETAIL_QUESTS ? quest : {
+      ...quest,
+      events: quest.events.map((event) => (event.detail || event.output ? { ...event, detail: undefined, output: undefined } : event)),
+    }));
+  }
+
+  // Attach a tool's result to the step that called it.
+  setToolOutput(id: string, toolId: string, output: string, failed: boolean): void {
+    const event = this.get(id)?.events.find((entry) => entry.toolId === toolId);
+    if (!event) return;
+    event.output = output.length > TOOL_OUTPUT_KEEP ? `…${output.slice(-TOOL_OUTPUT_KEEP)}` : output;
+    if (failed) event.failed = true;
     this.persist();
     this.onChange();
   }

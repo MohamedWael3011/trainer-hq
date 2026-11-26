@@ -1,6 +1,10 @@
 name: My Party
 spriteOverrides: sprites/overrides
 
+# Code links in chats (src/app.ts:42) open in this editor at that line: cursor, vscode, windsurf, antigravity, zed,
+# or none for the system default. Leave it unset to use the first one installed.
+# editor: cursor
+
 # Name the projects your creatures can work in, then set `cwd:` in a creature.yaml to one of these paths.
 # Creatures without a cwd work in this vault.
 repos: {}

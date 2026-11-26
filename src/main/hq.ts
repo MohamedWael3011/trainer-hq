@@ -66,6 +66,7 @@ import { downscaleImage } from './images';
 import { BUDGET_DAYS, UsageLedger } from './ledger';
 import { NoteReadLog } from './noteReads';
 import { isLightModel, resolveModel } from './routing';
+import { gitGuidance } from './git';
 import { ScheduleStore } from './schedules';
 import { discardFiles, editedPath, reviewFiles } from './review';
 import { scanTerminalSessions, terminalSessionRecap } from './sessionWatch';
@@ -145,6 +146,14 @@ const RESET_GRACE_MS = 60_000;
 const MAX_TIMER_MS = 2_147_483_647;
 const AUTH_ERROR_PATTERN = /\/login|not logged in|unauthori[sz]ed|invalid api key|authentication|401/i;
 
+const HEADLESS_GIT_ENV: Record<string, string> = {
+  GIT_TERMINAL_PROMPT: '0',
+  GH_PROMPT_DISABLED: '1',
+  GIT_EDITOR: 'true',
+  GIT_PAGER: 'cat',
+  GH_PAGER: 'cat',
+};
+
 export class Hq {
   private profileId = '';
   private profile!: ProfileConfigType;
@@ -214,6 +223,7 @@ export class Hq {
     (request) => this.scheduleFromCreature(request),
   );
   private depth = new Map<string, number>();
+  private resolvedModels: Record<string, string> = {};
 
   async start(): Promise<void> {
     await this.approvals.start();
@@ -264,7 +274,16 @@ export class Hq {
     this.emit();
   }
 
+  private notifiedApprovals = new Set<string>();
+
   private onApprovalsChanged(): void {
+    // A run waiting on an approval looks stuck if the dashboard is closed, so say so.
+    const pending = this.approvals.list();
+    pending.filter((approval) => !this.notifiedApprovals.has(approval.id)).forEach((approval) => {
+      const name = this.creatures.find((entry) => entry.id === approval.creatureId)?.name ?? 'A creature';
+      this.nudge({ title: `${name} needs your OK`, body: approval.summary });
+    });
+    this.notifiedApprovals = new Set(pending.map((approval) => approval.id));
     this.quests.list()
       .filter((quest) => quest.status === QuestStatus.RUNNING || quest.status === QuestStatus.WAITING)
       .forEach((quest) => {
@@ -314,12 +333,13 @@ export class Hq {
       profile: { id: this.profileId, name: this.profile.name, vault: this.profile.vault },
       profiles: this.profiles,
       creatures: this.creatures,
-      quests: this.quests.list(),
+      quests: this.quests.listForState(),
       threads: this.threads.list(),
       approvals: this.approvals.list(),
       daycare: listDaycare(this.profile.vault),
       repos: Object.keys(this.profile.repos),
       engines: Object.keys(this.profile.engines),
+      resolvedModels: this.resolvedModels,
       engineAdapters: Object.fromEntries(Object.entries(this.profile.engines).map(([name, engine]) => [name, engine.adapter])),
       spriteRev: this.spriteRev,
       stats: this.quests.stats(),
@@ -368,6 +388,10 @@ export class Hq {
     // env: in profile.yaml to turn them off.
     const helpers: NodeJS.ProcessEnv = helperModel ? { CLAUDE_CODE_SUBAGENT_MODEL: helperModel, CLAUDE_CODE_SUBAGENT_MODEL_FORCE: '1' } : {};
     const env: NodeJS.ProcessEnv = { CLAUDE_CODE_ARTIFACT: '1', BASH_MAX_OUTPUT_LENGTH: BASH_OUTPUT_CHARS, ...helpers, ...process.env, ...this.profile.env };
+    // Runs have no terminal: a credential prompt, editor or pager would hang the chat with no way to answer.
+    Object.entries(HEADLESS_GIT_ENV).forEach(([key, value]) => {
+      if (!this.profile.env[key]) env[key] = value;
+    });
     if (!artifacts) delete env.CLAUDE_CODE_ARTIFACT;
     delete env.ELECTRON_RUN_AS_NODE;
     const configDir = backup ? claudeDirEnv(this.profile.limitFallbackConfigDir) : this.profile.claudeConfigDir;
@@ -453,7 +477,7 @@ export class Hq {
       recapContext = `${origin}:\n\n${thread.recap}\n\nIf you need more than this, check your brain notes, git log or the files, or ask the user. Don't re-explore everything.`;
       this.threads.consumeRecap(thread.id);
     }
-    const systemPrompt = buildSystemPrompt(creature, this.profile, this.creatures, [threadContext, recapContext].filter(Boolean).join('\n\n'));
+    const systemPrompt = buildSystemPrompt(creature, this.profile, this.creatures, [threadContext, gitGuidance(cwd), recapContext].filter(Boolean).join('\n\n'));
     const agySession = stored?.startsWith(AGY_SESSION_PREFIX) ? stored.slice(AGY_SESSION_PREFIX.length) : undefined;
     const claudeSession = stored && !stored.startsWith(AGY_SESSION_PREFIX) ? stored.replace(BACKUP_SESSION_PREFIX, '') : undefined;
     const isClaudeEngine = engine.adapter === EngineAdapter.CLAUDE;
@@ -503,6 +527,14 @@ export class Hq {
       },
       onSession: (sessionId: string) => this.quests.setSession(quest.id, engine.adapter === EngineAdapter.ANTIGRAVITY ? `${AGY_SESSION_PREFIX}${sessionId}` : backup ? `${BACKUP_SESSION_PREFIX}${sessionId}` : sessionId),
       onQuestUsage: (questUsage: QuestUsageType) => this.quests.setUsage(quest.id, questUsage),
+      onToolResult: (toolId: string, output: string, failed: boolean) => this.quests.setToolOutput(quest.id, toolId, output, failed),
+      onModel: (resolved: string) => {
+        // Aliases follow the newest model, so remember what each one runs today for the model picker.
+        const requested = creature.model ?? '';
+        if (this.resolvedModels[requested] === resolved) return;
+        this.resolvedModels = { ...this.resolvedModels, [requested]: resolved };
+        this.emit();
+      },
       onLive: (live: QuestLiveType) => this.setLive(quest.id, live),
       onCommands: (names: string[]) => this.commandNames.set(creature.id, names),
       onToolOutput: recordOutputs,
@@ -648,7 +680,8 @@ export class Hq {
       const message = outcome.timedOut
         ? `Stopped after ${this.profile.guard.fullAutoMaxMinutes} minutes (full-auto time limit).`
         : outcome.error ?? 'The engine stopped with an unknown error.';
-      if (/No conversation found|session|conversation/i.test(message) && options.resume) this.quests.clearSession(sessionKey);
+      // Only a session the CLI can't find is dropped; other errors that merely mention a session keep the chat's context.
+      if (/No conversation found/i.test(message) && options.resume) this.quests.clearSession(sessionKey);
       if (AUTH_ERROR_PATTERN.test(message)) void this.refreshAuth();
       this.quests.addEvent(quest.id, { kind: EventKind.ERROR, text: message });
       this.quests.setStatus(quest.id, QuestStatus.FAILED);
@@ -1386,6 +1419,11 @@ export class Hq {
 
   openLogin(): void {
     openLoginTerminal(this.profile.engines.claude.bin, this.profile.claudeConfigDir);
+  }
+
+  // Which editor code links open in (profile.yaml `editor:`); undefined picks the first one installed.
+  editor(): string | undefined {
+    return this.profile.editor;
   }
 
   vaultPath(): string {

@@ -19,6 +19,8 @@
   color: var(--accent); background: var(--accent-soft); border: 1px solid color-mix(in srgb, var(--accent) 22%, transparent);
 }
 .md-path { cursor: pointer; }
+.md-ref { color: inherit; text-decoration: underline dotted; text-underline-offset: 3px; font-family: var(--font); cursor: pointer; overflow-wrap: anywhere; }
+.md-path[data-missing], .md-ref[data-missing] { text-decoration: line-through; opacity: 0.6; cursor: not-allowed; }
 @media (hover: hover) and (pointer: fine) { .md-path:hover { text-decoration: underline; text-underline-offset: 3px; } }
 .md-code { border-radius: 12px; overflow: hidden; background: var(--code-bg); border: 1px solid rgba(255, 255, 255, 0.06); }
 .md-code-bar { display: flex; align-items: center; justify-content: space-between; padding: 5px 8px 5px 12px; font-size: 11px; color: #9a8aab; border-bottom: 1px solid rgba(255, 255, 255, 0.06); }

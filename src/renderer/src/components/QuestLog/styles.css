@@ -32,3 +32,25 @@
 .ql-bg-title { font-weight: 700; color: var(--teal); }
 .ql-bg-cmd { font-family: var(--font); color: var(--fg-2); overflow-wrap: anywhere; }
 .ql-bg-note { color: var(--fg-3); font-size: 11px; }
+
+.ql-step { display: grid; gap: 4px; }
+.ql-step > summary { cursor: pointer; list-style: none; user-select: none; }
+.ql-step > summary::-webkit-details-marker { display: none; }
+.ql-step > summary .ql-step-text::after { content: ' ▸'; color: var(--fg-3); }
+.ql-step[open] > summary .ql-step-text::after { content: ' ▾'; }
+.ql-step-failed > summary::before { border-color: var(--red); background: color-mix(in srgb, var(--red) 18%, transparent); }
+.ql-step-text { min-width: 0; overflow-wrap: anywhere; }
+.ql-step-body { display: grid; gap: 6px; margin-left: 45px; padding: 8px 10px; border-left: 1.5px solid var(--line-2); min-width: 0; }
+.ql-step-body pre { margin: 0; padding: 8px 10px; max-height: 320px; overflow: auto; border-radius: 8px; background: var(--surface-2); border: 1px solid var(--line); font-size: 11.5px; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--fg-2); }
+.ql-step-label { font-size: 11px; font-weight: 700; color: var(--fg-3); }
+.ql-step-failed .ql-step-label { color: var(--red); }
+.ql-diff .ql-add { color: var(--green, var(--teal)); background: color-mix(in srgb, var(--green, var(--teal)) 10%, transparent); display: block; }
+.ql-diff .ql-del { color: var(--red); background: color-mix(in srgb, var(--red) 9%, transparent); display: block; }
+.ql-diff .ql-hunk { color: var(--fg-3); display: block; }
+.ql-step-open { justify-self: start; flex: none; font: inherit; font-size: 11px; font-weight: 700; color: var(--teal); background: none; border: 1px solid color-mix(in srgb, var(--teal) 40%, transparent); border-radius: 6px; padding: 1px 7px; cursor: pointer; }
+@media (hover: hover) and (pointer: fine) {
+  .ql-step > summary:hover .ql-step-text { color: var(--fg); }
+  .ql-step-open:hover { background: color-mix(in srgb, var(--teal) 12%, transparent); }
+}
+.ql-helper-steps .ql-step-body { margin-left: 0; }
+.ql-helper-step { display: flex; align-items: center; gap: 8px; }

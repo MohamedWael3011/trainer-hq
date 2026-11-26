@@ -67,6 +67,38 @@ describe('creature limits', () => {
   });
 });
 
+describe('git push', () => {
+  const push = ['Bash(git push:*)', 'Bash(git push)'];
+  const argsFor = (autonomy: string, options: { supports?: (flag: string) => boolean; unattended?: boolean } = {}) =>
+    planClaudeRun({
+      creature: { ...creature, autonomy } as unknown as CreatureType,
+      profile: { ...profile, guard: { ...profile.guard, alwaysDeny: ['Bash(git push --force:*)'], alwaysAsk: push } } as unknown as ProfileConfigType,
+      systemPrompt: 'hi', bridge, questId: 'quest-1234', ...options,
+    }).args;
+  const askRules = (args: string[]) => (args.includes('--settings') ? JSON.parse(args[args.indexOf('--settings') + 1]).permissions.ask : []);
+  const denied = (args: string[]) => args.slice(args.indexOf('--disallowedTools') + 1, args.includes('--settings') ? args.indexOf('--settings') : undefined);
+
+  it('asks before a push instead of refusing it, so a creature can open a PR', () => {
+    const args = argsFor('full-auto');
+    expect(askRules(args)).toEqual(push);
+    expect(denied(args)).toEqual(['Bash(git push --force:*)']);
+  });
+
+  it('refuses a push when nobody is there to approve it', () => {
+    const args = argsFor('ask', { unattended: true });
+    expect(denied(args)).toEqual(expect.arrayContaining(push));
+  });
+
+  it('refuses a push in full auto on a CLI that cannot take ask rules', () => {
+    expect(denied(argsFor('full-auto', { supports: () => false }))).toEqual(expect.arrayContaining(push));
+  });
+
+  it('leaves a push to the approval card in ask mode on an older CLI', () => {
+    const args = argsFor('ask', { supports: () => false });
+    expect(denied(args)).toEqual(['Bash(git push --force:*)']);
+  });
+});
+
 describe('fallbackModel', () => {
   it('falls back to the lighter model only from heavier ones', () => {
     expect(fallbackModel(undefined, 'sonnet')).toBe('sonnet');

@@ -153,10 +153,14 @@ export const planClaudeRun = (options: {
   const context = options.context ?? { artifacts: true, slashCommands: true, connectors: true };
   const allow = context.artifacts ? creature.tools.allow : creature.tools.allow.filter((rule) => !ARTIFACT_TOOL.test(rule));
   const compactWindow = autocompactWindow(profile.session.autocompactTokens, options.floorTokens);
-  const askBeyondLimits = profile.guard.askBeyondLimits && !options.unattended && supports(SETTINGS_FLAG);
+  const canAsk = !options.unattended && supports(SETTINGS_FLAG);
+  const askBeyondLimits = profile.guard.askBeyondLimits && canAsk;
   const limits = [...profile.guard.alwaysDeny, ...creature.tools.deny];
-  const deny = askBeyondLimits ? [] : limits;
-  const ask = [...creature.tools.ask, ...(askBeyondLimits ? limits : [])];
+  // Nobody can answer an unattended run, and without --settings a full-auto run would never ask: refuse instead.
+  const alwaysAsk = profile.guard.alwaysAsk ?? [];
+  const askable = canAsk || (!fullAuto && !options.unattended);
+  const deny = [...(askBeyondLimits ? [] : limits), ...(askable ? [] : alwaysAsk)];
+  const ask = [...creature.tools.ask, ...(askBeyondLimits ? limits : []), ...(canAsk ? alwaysAsk : [])];
   const sharedDir = join(profile.vault, 'shared');
   const nestedRepos = subRepos(creature.cwd);
   const droppedLegacySession = nestedRepos.length > 0 && isWorktreeSession(resumeSessionId, profile.claudeConfigDir);

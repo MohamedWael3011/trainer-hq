@@ -1,7 +1,7 @@
 import { Autonomy, CLAUDE_EFFORTS, CLAUDE_MODELS, EngineAdapter, type AutonomyType } from '@shared/constants';
 import type { AppStateType, CreatureType } from '@shared/types';
 import { renderIf } from '../../lib/renderIf';
-import { autonomyText, defaultVariant, useModelChoices } from '../../lib/engines';
+import { autonomyText, defaultVariant, resolvedLabel, useModelChoices } from '../../lib/engines';
 import './styles.css';
 
 type PropsType = {
@@ -43,7 +43,7 @@ const CreatureControls = ({ state, creature }: PropsType) => {
               {models.loading
                 ? 'Loading…'
                 : models.adapter === EngineAdapter.CLAUDE
-                  ? CLAUDE_MODELS[0].optionLabel
+                  ? `${CLAUDE_MODELS[0].optionLabel}${resolvedLabel(state, DEFAULT_MODEL) ? ` (now ${resolvedLabel(state, DEFAULT_MODEL)})` : ''}`
                   : 'Default · follows CLI setting'}
             </option>
             {models.families.map((family) => <option key={family.name} value={family.name}>{family.optionLabel ?? family.name}</option>)}

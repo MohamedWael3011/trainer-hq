@@ -58,6 +58,15 @@ export type QuestEventType = {
   kind: EventKindType;
   text: string;
   at: number;
+  // Tool steps: the full call (a command, or an edit as a diff), shown when the row is expanded.
+  detail?: string;
+  diff?: boolean;
+  // The file a tool step read or changed, so the row can open it in an editor.
+  file?: string;
+  toolId?: string;
+  // What the tool returned, trimmed; filled in when the result comes back.
+  output?: string;
+  failed?: boolean;
 };
 
 export type QuestUsageType = {
@@ -243,6 +252,8 @@ export type AppStateType = {
   repos: string[];
   engines: string[];
   engineAdapters: Record<string, EngineAdapterType>;
+  // What each Claude model choice ran on last ("fable" -> "claude-fable-5-2"), keyed by the id picked ('' = CLI default).
+  resolvedModels?: Record<string, string>;
   spriteRev: Record<string, number>;
   stats: StatsType;
   usage?: UsageType;

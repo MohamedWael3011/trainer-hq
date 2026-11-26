@@ -22,8 +22,8 @@ export const hatcheryCreature = (profile: ProfileConfigType, repos: string[]): C
   skills: [],
   tools: {
     allow: ['Read', 'Glob', 'Grep', 'Write', 'Edit', 'Bash(ls:*)', 'Bash(git log:*)', 'Bash(mkdir:*)'],
-    ask: [],
-    deny: ['Bash(git commit:*)', 'Bash(npm:*)', 'Bash(yarn:*)'],
+    ask: ['Bash(git commit:*)'],
+    deny: ['Bash(npm:*)', 'Bash(yarn:*)'],
   },
   autonomy: Autonomy.AUTO_EDIT,
   learnsInto: 'brain/',

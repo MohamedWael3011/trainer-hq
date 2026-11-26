@@ -58,13 +58,32 @@ const toFamilies = (models: ModelChoiceType[]): ModelFamilyType[] => {
 export const defaultVariant = (family: ModelFamilyType): string =>
   (family.variants.find((variant) => variant.effort.toLowerCase() === 'medium') ?? family.variants[0]).id;
 
-const CLAUDE_FAMILIES: ModelFamilyType[] = CLAUDE_MODELS.filter((model) => model.id).map((model) => ({
-  name: model.label,
-  optionLabel: model.optionLabel,
-  desc: model.desc,
-  cost: model.cost,
-  variants: [{ id: model.id, effort: '' }],
-}));
+// "claude-fable-5-2" -> "Fable 5.2", "claude-opus-5-5[1m]" -> "Opus 5.5".
+export const prettyModel = (id: string): string => {
+  const match = /^claude-([a-z]+)-(\d+)(?:-(\d{1,2}))?(?:-\d{8})?/i.exec(id.replace(/\[.*\]$/, ''));
+  if (!match) return id;
+  const family = match[1].charAt(0).toUpperCase() + match[1].slice(1);
+  return `${family} ${match[2]}${match[3] ? `.${match[3]}` : ''}`;
+};
+
+// The version a Claude choice ran on last time, e.g. "Fable 5.2" for the "fable" alias.
+const nowRunning = (resolvedModels: Record<string, string> | undefined, id: string): string | undefined => {
+  const resolved = resolvedModels?.[id];
+  return resolved && resolved !== id ? prettyModel(resolved) : undefined;
+};
+
+export const resolvedLabel = (state: AppStateType, id: string): string | undefined => nowRunning(state.resolvedModels, id);
+
+const claudeFamilies = (resolvedModels: Record<string, string> | undefined): ModelFamilyType[] => CLAUDE_MODELS.filter((model) => model.id).map((model) => {
+  const now = nowRunning(resolvedModels, model.id);
+  return {
+    name: model.label,
+    optionLabel: now ? `${model.optionLabel} (now ${now})` : model.optionLabel,
+    desc: model.desc,
+    cost: model.cost,
+    variants: [{ id: model.id, effort: '' }],
+  };
+});
 
 // Everything a model picker needs for one creature, whatever its engine.
 export const useModelChoices = (state: AppStateType, creature: CreatureType | undefined) => {
@@ -79,7 +98,8 @@ export const useModelChoices = (state: AppStateType, creature: CreatureType | un
     return () => { live = false; };
   }, [engine, adapter]);
 
-  const families = useMemo(() => (adapter === EngineAdapter.CLAUDE ? CLAUDE_FAMILIES : toFamilies(listed ?? [])), [adapter, listed]);
+  const resolved = state.resolvedModels;
+  const families = useMemo(() => (adapter === EngineAdapter.CLAUDE ? claudeFamilies(resolved) : toFamilies(listed ?? [])), [adapter, listed, resolved]);
   const current = creature?.model ?? '';
   const family = families.find((entry) => entry.variants.some((variant) => variant.id === current));
   return {

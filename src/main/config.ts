@@ -17,6 +17,8 @@ export type GuardConfigType = {
   fullAutoWorktree: boolean;
   fullAutoMaxBudgetUsd?: number;
   alwaysDeny: string[];
+  // Rules that pop an approval card instead of being refused (e.g. git push, so a PR can be opened).
+  alwaysAsk?: string[];
   askBeyondLimits: boolean;
 };
 
@@ -67,6 +69,8 @@ export type ProfileConfigType = {
   spriteOverrides: string;
   env: Record<string, string>;
   lab?: LabConfigType;
+  // Editor code links open in: cursor, vscode, windsurf, antigravity, zed, or none. Unset = first one installed.
+  editor?: string;
 };
 
 type ProfilesFileType = {
@@ -124,9 +128,11 @@ export const toWatch = (value: unknown): WatchConfigType => {
   };
 };
 
+// Force pushes rewrite shared history, so they stay refused. A plain push asks instead (see below).
 export const DEFAULT_ALWAYS_DENY = [
-  'Bash(git push:*)',
-  'Bash(git push)',
+  'Bash(git push --force:*)',
+  'Bash(git push --force-with-lease:*)',
+  'Bash(git push -f:*)',
   'Bash(git reset --hard:*)',
   'Bash(git clean:*)',
   'Bash(git merge:*)',
@@ -135,6 +141,13 @@ export const DEFAULT_ALWAYS_DENY = [
   'Bash(sudo:*)',
   'Read(**/.env)',
   'Read(**/.env.*)',
+];
+
+// Opening a pull request needs a push. Refusing it made creatures give up on PRs without a word,
+// so it asks in Trainer HQ instead; the card shows the full command before anything leaves the machine.
+export const DEFAULT_ALWAYS_ASK = [
+  'Bash(git push:*)',
+  'Bash(git push)',
 ];
 
 const profilesPath = (): string => join(appHome(), PROFILES_FILE);
@@ -288,6 +301,7 @@ export const loadProfileConfig = (vaultSetting: string): ProfileConfigType => {
       fullAutoWorktree: fullAuto.worktree !== false,
       fullAutoMaxBudgetUsd: Number(fullAuto.maxBudgetUsd) > 0 ? Number(fullAuto.maxBudgetUsd) : undefined,
       alwaysDeny: [...DEFAULT_ALWAYS_DENY, ...((guard.alwaysDeny ?? []) as string[])],
+      alwaysAsk: [...DEFAULT_ALWAYS_ASK, ...((guard.alwaysAsk ?? []) as string[])],
       askBeyondLimits: guard.askBeyondLimits === true,
     },
     session: toSession(data.session),
@@ -296,6 +310,7 @@ export const loadProfileConfig = (vaultSetting: string): ProfileConfigType => {
     daycareAutoApproveFullAuto: daycare.autoApproveFullAuto === true,
     spriteOverrides: join(vault, typeof data.spriteOverrides === 'string' ? data.spriteOverrides : DEFAULT_OVERRIDES),
     lab: toLab(data.lab, vault),
+    editor: typeof data.editor === 'string' && data.editor.trim() ? data.editor.trim() : undefined,
     env: Object.fromEntries(Object.entries((data.env ?? {}) as Record<string, unknown>).map(([key, value]) => [key, typeof value === 'string' ? expandHome(value) : String(value)])),
   };
 };

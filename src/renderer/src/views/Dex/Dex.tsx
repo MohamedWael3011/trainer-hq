@@ -8,7 +8,7 @@ import ContextOptions from '../../components/ContextOptions/ContextOptions';
 import WeeklyBudget from '../../components/WeeklyBudget/WeeklyBudget';
 import { renderIf } from '../../lib/renderIf';
 import { creatureById } from '../../lib/format';
-import { autonomyText, defaultVariant, useModelChoices } from '../../lib/engines';
+import { autonomyText, defaultVariant, resolvedLabel, useModelChoices } from '../../lib/engines';
 import './styles.css';
 
 type PropsType = {
@@ -129,7 +129,7 @@ const Dex = ({ state, creatureId }: PropsType) => {
                 onClick={() => void window.hq.setModel(creature.id, option.id)}
               >
                 <b>{option.label}</b>
-                <span>{option.desc}</span>
+                <span>{option.desc}{resolvedLabel(state, option.id) ? ` · now ${resolvedLabel(state, option.id)}` : ''}</span>
                 <code>{option.cost}</code>
               </button>
             ))}

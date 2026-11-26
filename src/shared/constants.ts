@@ -15,7 +15,8 @@ export const PermissionMode = {
 export const CLAUDE_MODELS = [
   { id: '', label: 'Default', desc: 'Follows your CLI setting (Opus)', cost: 'CLI default (Opus)', optionLabel: 'Default · follows CLI (Opus)' },
   { id: 'auto', label: 'Auto', desc: 'Sonnet for short lookups · your default for real work', cost: 'Saves plan use', optionLabel: 'Auto · Sonnet for short lookups' },
-  { id: 'claude-fable-5-1', label: 'Fable 5.1', desc: 'Most capable · uses your plan fastest', cost: 'Highest plan use', optionLabel: 'Fable 5.1 · most capable, uses your plan fastest' },
+  // Aliases, not pinned versions: the CLI maps each to the newest model of that family, so new releases show up on their own.
+  { id: 'fable', label: 'Fable', desc: 'Most capable · uses your plan fastest', cost: 'Highest plan use', optionLabel: 'Fable · most capable, uses your plan fastest' },
   { id: 'opus', label: 'Opus', desc: 'Deep reasoning · heavy plan use', cost: 'High plan use', optionLabel: 'Opus · deep reasoning, heavy plan use' },
   { id: 'sonnet', label: 'Sonnet', desc: 'Balanced speed and smarts', cost: 'Medium plan use', optionLabel: 'Sonnet · balanced' },
   { id: 'haiku', label: 'Haiku', desc: 'Fastest · cheapest on your plan', cost: 'Cheapest', optionLabel: 'Haiku · cheapest' },

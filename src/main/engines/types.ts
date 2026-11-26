@@ -32,4 +32,8 @@ export type RunCallbacksType = {
   // Text a tool returned (its own or a helper's), scanned for files the run produced.
   onToolOutput?: (text: string) => void;
   onToolUse?: (name: string, input: Record<string, unknown>) => void;
+  // A tool call's result, matched to its step by the tool_use id the step was logged with.
+  onToolResult?: (toolId: string, output: string, failed: boolean) => void;
+  // The model the CLI actually runs (an alias like "fable" resolves to the newest version).
+  onModel?: (resolved: string) => void;
 };

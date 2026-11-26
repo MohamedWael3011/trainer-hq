@@ -2,7 +2,7 @@ import { spawn } from 'child_process';
 import { createInterface } from 'readline';
 import { EventKind } from '@shared/constants';
 import type { QuestLiveType, QuestUsageType } from '@shared/types';
-import { summarizeToolInput } from '../approvals';
+import { summarizeToolInput, toolDetail } from '../approvals';
 import type { InlineImageType, RunCallbacksType, RunHandleType, RunOutcomeType } from './types';
 import { claudeFlagSupport } from './claudeFlags';
 import { isUsageLimitText } from '../limits';
@@ -124,6 +124,7 @@ export const runClaude = (options: {
     }
     if (message.type === StreamType.SYSTEM && message.subtype === SubtypeInit && message.session_id) {
       callbacks.onSession?.(message.session_id);
+      if (typeof message.model === 'string' && message.model) callbacks.onModel?.(message.model);
       if (Array.isArray(message.slash_commands)) {
         // Terminal-only commands (and internal ones) do nothing in a creature chat.
         const terminalOnly = new Set<string>(Array.isArray(message.terminal_slash_commands) ? message.terminal_slash_commands : []);
@@ -175,13 +176,16 @@ export const runClaude = (options: {
         pushLive({});
       }
     }
-    if (message.type === StreamType.USER && callbacks.onToolOutput) {
+    if (message.type === StreamType.USER) {
       const parts = (Array.isArray(message.message?.content) ? message.message.content : []) as Record<string, any>[];
-      const text = parts
-        .filter((part) => part.type === 'tool_result')
-        .flatMap((part) => (typeof part.content === 'string' ? [part.content] : Array.isArray(part.content) ? part.content.map((item: Record<string, any>) => (typeof item.text === 'string' ? item.text : '')) : []))
-        .join('\n');
-      if (text) callbacks.onToolOutput(text);
+      const resultText = (part: Record<string, any>): string =>
+        (typeof part.content === 'string' ? [part.content] : Array.isArray(part.content) ? part.content.map((item: Record<string, any>) => (typeof item.text === 'string' ? item.text : '')) : []).join('\n');
+      const results = parts.filter((part) => part.type === 'tool_result');
+      results.forEach((part) => {
+        if (part.tool_use_id) callbacks.onToolResult?.(String(part.tool_use_id), resultText(part), part.is_error === true);
+      });
+      const text = results.map(resultText).filter(Boolean).join('\n');
+      if (text) callbacks.onToolOutput?.(text);
     }
     if (message.type === StreamType.USER && !fromHelper) {
       // A tool result came back; Claude is about to think about it.
@@ -211,7 +215,7 @@ export const runClaude = (options: {
       const content = (message.message?.content ?? []) as Record<string, any>[];
       content.forEach((part) => {
         if (part.type !== ContentType.TOOL_USE) return;
-        callbacks.onEvent({ kind: EventKind.TOOL, text: `↳ ${summarizeToolInput(part.name, part.input)}` });
+        callbacks.onEvent({ kind: EventKind.TOOL, text: `↳ ${summarizeToolInput(part.name, part.input)}`, ...toolDetail(part.name, part.input), toolId: part.id });
         callbacks.onToolUse?.(String(part.name ?? ''), (part.input ?? {}) as Record<string, unknown>);
       });
       return;
@@ -229,7 +233,7 @@ export const runClaude = (options: {
       content.forEach((part) => {
         if (part.type === ContentType.TEXT && part.text?.trim()) callbacks.onEvent({ kind: EventKind.TEXT, text: part.text });
         if (part.type !== ContentType.TOOL_USE) return;
-        callbacks.onEvent({ kind: EventKind.TOOL, text: summarizeToolInput(part.name, part.input) });
+        callbacks.onEvent({ kind: EventKind.TOOL, text: summarizeToolInput(part.name, part.input), ...toolDetail(part.name, part.input), toolId: part.id });
         callbacks.onToolUse?.(String(part.name ?? ''), (part.input ?? {}) as Record<string, unknown>);
       });
       return;

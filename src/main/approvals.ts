@@ -63,6 +63,50 @@ export const summarizeToolInput = (toolName: string, input: unknown): string => 
   return `${toolName} ${text}`.slice(0, SUMMARY_LIMIT);
 };
 
+const DETAIL_LIMIT = 2_000;
+const DIFF_LINES = 60;
+
+export type ToolDetailType = { detail?: string; diff?: boolean; file?: string };
+
+const clip = (text: string): string => (text.length > DETAIL_LIMIT ? `${text.slice(0, DETAIL_LIMIT)}\n…` : text);
+
+const diffLines = (prefix: string, text: string): string[] => {
+  const lines = text.split('\n');
+  const shown = lines.slice(0, DIFF_LINES).map((line) => `${prefix}${line}`);
+  return lines.length > DIFF_LINES ? [...shown, `${prefix}… ${lines.length - DIFF_LINES} more lines`] : shown;
+};
+
+const editDiff = (edits: { old_string?: unknown; new_string?: unknown }[]): string =>
+  edits
+    .map((edit) => [...diffLines('- ', String(edit.old_string ?? '')), ...diffLines('+ ', String(edit.new_string ?? ''))].join('\n'))
+    .join('\n@@\n');
+
+// The whole tool call, for the expandable row in a chat: the full command, or an edit as a diff.
+export const toolDetail = (toolName: string, input: unknown): ToolDetailType => {
+  const data = (input ?? {}) as Record<string, unknown>;
+  const file = typeof data.file_path === 'string' ? data.file_path : typeof data.notebook_path === 'string' ? data.notebook_path : undefined;
+  if (toolName === 'Edit') return { detail: clip(editDiff([data])), diff: true, file };
+  if (toolName === 'MultiEdit' && Array.isArray(data.edits)) return { detail: clip(editDiff(data.edits as Record<string, unknown>[])), diff: true, file };
+  if (toolName === 'Write' && typeof data.content === 'string') return { detail: clip(diffLines('+ ', data.content).join('\n')), diff: true, file };
+  if (toolName === 'Bash' && typeof data.command === 'string') {
+    const why = typeof data.description === 'string' && data.description.trim() ? `# ${data.description.trim()}\n` : '';
+    return { detail: clip(`${why}${data.command}`) };
+  }
+  if (toolName === 'Read' || toolName === 'TodoWrite' || toolName === 'BashOutput' || toolName === 'TaskOutput') return { file };
+  const keys = Object.keys(data);
+  if (keys.length === 0) return { file };
+  return { detail: clip(JSON.stringify(data, null, 2)), file };
+};
+
+// "Allow for this quest" covers the same kind of call, not the whole tool: allowing `ls` must not
+// also allow a later `git push`. Shell commands are matched on their first two words.
+const COMMAND_WORDS = 2;
+export const allowKey = (toolName: string, input: unknown): string => {
+  const command = (input as { command?: unknown } | undefined)?.command;
+  if (toolName !== 'Bash' || typeof command !== 'string') return toolName;
+  return `Bash:${command.trim().split(/\s+/).slice(0, COMMAND_WORDS).join(' ')}`;
+};
+
 export class ApprovalBroker {
   readonly token = randomBytes(24).toString('hex');
   port = 0;
@@ -125,7 +169,7 @@ export class ApprovalBroker {
   }
 
   private request(body: ApprovalRequestType): Promise<DecisionType> {
-    if (this.questAllows.get(body.questId)?.has(body.tool_name)) return Promise.resolve(Decision.ALLOW);
+    if (this.questAllows.get(body.questId)?.has(allowKey(body.tool_name, body.input))) return Promise.resolve(Decision.ALLOW);
     return new Promise((resolve) => {
       const approval: ApprovalType = {
         id: randomUUID(),
@@ -145,7 +189,7 @@ export class ApprovalBroker {
     if (!entry) return;
     if (decision === Decision.ALLOW_QUEST) {
       const set = this.questAllows.get(entry.approval.questId) ?? new Set<string>();
-      set.add(entry.approval.toolName);
+      set.add(allowKey(entry.approval.toolName, entry.input));
       this.questAllows.set(entry.approval.questId, set);
     }
     this.pending.delete(id);

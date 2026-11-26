@@ -34,7 +34,7 @@ const HELPER_PREFIX = '↳ ';
 // How starting a helper is logged (see summarizeToolInput in approvals.ts).
 const HELPER_START = 'Helper agent: ';
 
-type ItemType = { kind: 'event'; event: QuestEventType; index: number } | { kind: 'helper'; task?: string; steps: string[]; index: number };
+type ItemType = { kind: 'event'; event: QuestEventType; index: number } | { kind: 'helper'; task?: string; steps: QuestEventType[]; index: number };
 
 // Runs of helper-agent steps fold into one row, so a busy helper doesn't bury the conversation.
 const groupHelperSteps = (events: QuestEventType[]): ItemType[] => {
@@ -42,7 +42,7 @@ const groupHelperSteps = (events: QuestEventType[]): ItemType[] => {
   events.forEach((event, index) => {
     const isStep = event.kind === EventKind.TOOL && event.text.startsWith(HELPER_PREFIX);
     const last = items[items.length - 1];
-    const step = event.text.slice(HELPER_PREFIX.length);
+    const step = { ...event, text: event.text.slice(HELPER_PREFIX.length) };
     if (isStep && last?.kind === 'helper') last.steps.push(step);
     else if (isStep && last?.kind === 'event' && last.event.kind === EventKind.TOOL && last.event.text.startsWith(HELPER_START)) {
       // The helper's steps belong to the line that started it: show them as one row.
@@ -53,14 +53,48 @@ const groupHelperSteps = (events: QuestEventType[]): ItemType[] => {
   return items;
 };
 
-const HelperSteps = ({ task, steps }: { task?: string; steps: string[] }) => (
+const fileName = (path: string): string => path.split('/').filter(Boolean).pop() ?? path;
+
+const diffClass = (line: string): string | undefined => (line.startsWith('+ ') ? 'ql-add' : line.startsWith('- ') ? 'ql-del' : line === '@@' ? 'ql-hunk' : undefined);
+
+// One tool call. Click it to see the full command (or the edit as a diff) and what it returned.
+const ToolStep = ({ event, baseDir, running, className = 'ql-tool' }: { event: QuestEventType; baseDir?: string; running: boolean; className?: string }) => {
+  const open = event.file ? (
+    <button className="ql-step-open" title={event.file} onClick={(click) => { click.preventDefault(); void window.hq.openLocal(event.file ?? '', baseDir); }}>
+      Open {fileName(event.file)}
+    </button>
+  ) : null;
+  if (!event.detail && !event.output) {
+    return <div className={className}><span className="ql-step-text">{event.text}</span>{open}</div>;
+  }
+  return (
+    <details className={`ql-step${event.failed ? ' ql-step-failed' : ''}`}>
+      <summary className={className}><span className="ql-step-text">{event.text}</span></summary>
+      <div className="ql-step-body selectable">
+        {open}
+        {renderIf(!!event.detail, (
+          <pre className={event.diff ? 'ql-diff' : 'ql-cmd'}>
+            {event.diff
+              ? event.detail?.split('\n').map((line, index) => <span key={index} className={diffClass(line)}>{line}{'\n'}</span>)
+              : event.detail}
+          </pre>
+        ))}
+        {event.output
+          ? <><div className="ql-step-label">{event.failed ? 'Failed' : 'Output'}</div><pre className="ql-out">{event.output}</pre></>
+          : renderIf(running, <div className="ql-step-label">Running…</div>)}
+      </div>
+    </details>
+  );
+};
+
+const HelperSteps = ({ task, steps, baseDir, running }: { task?: string; steps: QuestEventType[]; baseDir?: string; running: boolean }) => (
   <details className="ql-helper">
     <summary className="ql-tool">
       <span className="ql-helper-count">{task ? `Helper: ${task}` : 'Helper'} · {steps.length === 1 ? '1 step' : `${steps.length} steps`}</span>
-      <span className="ql-helper-last">{steps[steps.length - 1]}</span>
+      <span className="ql-helper-last">{steps[steps.length - 1]?.text}</span>
     </summary>
     <div className="ql-helper-steps">
-      {steps.map((step, index) => <div key={index} className="ql-helper-step">{step}</div>)}
+      {steps.map((step, index) => <ToolStep key={index} event={step} baseDir={baseDir} running={running} className="ql-helper-step" />)}
     </div>
   </details>
 );
@@ -77,7 +111,7 @@ const QuestLog = ({ state, quest }: PropsType) => {
   <div className="ql">
     {renderIf(!!quest.askedBy, <div className="ql-handoff">Asked by {creatureName(state, quest.askedBy ?? '')}</div>)}
     {groupHelperSteps(visibleEvents(quest.events)).map((item) => {
-      if (item.kind === 'helper') return <HelperSteps key={item.index} task={item.task} steps={item.steps} />;
+      if (item.kind === 'helper') return <HelperSteps key={item.index} task={item.task} steps={item.steps} baseDir={quest.cwd} running={running} />;
       const { event, index } = item;
       if (event.kind === EventKind.USER) {
         const command = parseCommand(event.text);
@@ -114,7 +148,7 @@ const QuestLog = ({ state, quest }: PropsType) => {
         childIndex += 1;
         return child ? <HandoffCard key={index} state={state} quest={child} /> : <div key={index} className="ql-tool">{event.text}</div>;
       }
-      if (event.kind === EventKind.TOOL) return <div key={index} className="ql-tool">{event.text}</div>;
+      if (event.kind === EventKind.TOOL) return <ToolStep key={index} event={event} baseDir={quest.cwd} running={running} />;
       if (event.kind === EventKind.ERROR) return <div key={index} className="ql-error selectable">{event.text}<SignInButtons text={event.text} /></div>;
       if (event.kind === EventKind.SYSTEM) return <div key={index} className="ql-tool">{event.text}<SignInButtons text={event.text} /></div>;
       return (

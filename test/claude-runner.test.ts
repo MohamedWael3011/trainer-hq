@@ -47,8 +47,8 @@ describe('runClaude', () => {
     const { handle, events, lives } = start();
     const outcome = await handle.done;
     expect(outcome.ok).toBe(true);
-    expect(events).toContainEqual({ kind: 'tool', text: 'Bash echo hi' });
-    expect(events).toContainEqual({ kind: 'tool', text: '↳ Grep config' });
+    expect(events).toContainEqual(expect.objectContaining({ kind: 'tool', text: 'Bash echo hi', detail: 'echo hi' }));
+    expect(events).toContainEqual(expect.objectContaining({ kind: 'tool', text: '↳ Grep config' }));
     expect(events.some((event) => event.text.includes('helper says hi'))).toBe(false);
     expect(events).toContainEqual({ kind: 'system', text: 'Auto-compacted the conversation: 160k → 22k tokens.' });
     expect(lives.some((live) => live.agents.includes('Find the config'))).toBe(true);

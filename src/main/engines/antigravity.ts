@@ -170,13 +170,15 @@ export const runAntigravity = (options: {
 export type EngineModelType = { id: string; label: string };
 
 const MODELS_TIMEOUT_MS = 30_000;
-const modelCache = new Map<string, Promise<EngineModelType[]>>();
+// New models ship between app restarts, so ask again after a while instead of caching for the session.
+const MODELS_TTL_MS = 15 * 60_000;
+const modelCache = new Map<string, { at: number; pending: Promise<EngineModelType[]> }>();
 
 // `agy models` prints "<id>\t<label>" per line. The list changes with Antigravity releases,
-// so ask the CLI instead of hard-coding it, and cache it for the session.
+// so ask the CLI instead of hard-coding it.
 export const listAntigravityModels = (bin: string, env: NodeJS.ProcessEnv): Promise<EngineModelType[]> => {
   const cached = modelCache.get(bin);
-  if (cached) return cached;
+  if (cached && Date.now() - cached.at < MODELS_TTL_MS) return cached.pending;
   const pending = new Promise<EngineModelType[]>((resolve) => {
     execFile(bin, ['models'], { env, timeout: MODELS_TIMEOUT_MS }, (error, stdout) => {
       if (error) {
@@ -184,13 +186,16 @@ export const listAntigravityModels = (bin: string, env: NodeJS.ProcessEnv): Prom
         resolve([]);
         return;
       }
-      resolve(stdout.split(/[\r\n]+/)
+      const models = stdout.split(/[\r\n]+/)
         .map((line) => line.replace(/\x1b\[[0-9;?]*[a-zA-Z]/g, '').trim())
         .map((line) => line.split(/\t|\s{2,}/))
         .filter((parts) => parts.length >= 2 && parts[0].trim() && !/\s/.test(parts[0].trim()) && /^[a-z0-9]/i.test(parts[0].trim()))
-        .map(([id, label]) => ({ id: id.trim(), label: label.trim() })));
+        .map(([id, label]) => ({ id: id.trim(), label: label.trim() }));
+      // An empty list is a hiccup (signed out, offline), not the real catalog: try again next time.
+      if (models.length === 0) modelCache.delete(bin);
+      resolve(models);
     });
   });
-  modelCache.set(bin, pending);
+  modelCache.set(bin, { at: Date.now(), pending });
   return pending;
 };
