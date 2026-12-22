@@ -2,12 +2,14 @@ import { randomBytes, randomUUID } from 'crypto';
 import { createServer, type IncomingMessage, type Server } from 'http';
 import type { AddressInfo } from 'net';
 import { Decision, type DecisionType } from '@shared/constants';
-import type { ApprovalType } from '@shared/types';
+import type { ApprovalType, QuestionType } from '@shared/types';
+
+type OutcomeType = { decision: DecisionType; answers?: Record<string, string> };
 
 type PendingType = {
   approval: ApprovalType;
   input: unknown;
-  resolve: (decision: DecisionType) => void;
+  resolve: (outcome: OutcomeType) => void;
 };
 
 type ApprovalRequestType = {
@@ -22,6 +24,34 @@ const AUTH_HEADER = 'x-thq-token';
 const ROUTE = '/approve';
 const ASK_ROUTE = '/ask';
 const SCHEDULE_ROUTE = '/schedule';
+export const QUESTION_TOOL = 'AskUserQuestion';
+
+// The questions in an AskUserQuestion call, or undefined when the input is not one.
+export const readQuestions = (toolName: string, input: unknown): QuestionType[] | undefined => {
+  if (toolName !== QUESTION_TOOL) return undefined;
+  const list = (input as { questions?: unknown } | undefined)?.questions;
+  if (!Array.isArray(list)) return undefined;
+  const questions = list
+    .filter((item): item is Record<string, unknown> => !!item && typeof item === 'object' && typeof (item as { question?: unknown }).question === 'string')
+    .map((item) => ({
+      question: String(item.question),
+      header: typeof item.header === 'string' ? item.header : undefined,
+      multiSelect: item.multiSelect === true,
+      options: (Array.isArray(item.options) ? item.options : [])
+        .filter((option): option is Record<string, unknown> => !!option && typeof option === 'object' && typeof (option as { label?: unknown }).label === 'string')
+        .map((option) => ({ label: String(option.label), description: typeof option.description === 'string' ? option.description : undefined })),
+    }));
+  return questions.length > 0 ? questions : undefined;
+};
+
+// Headless Claude reads the user's picks from `answers` in the allowed input, keyed by question text.
+export const permissionPayload = (input: unknown, outcome: OutcomeType, questions: boolean): Record<string, unknown> => {
+  if (outcome.decision === Decision.DENY) {
+    return { behavior: 'deny', message: questions ? 'The user chose not to answer these questions in Trainer HQ.' : 'The user denied this action in Trainer HQ.' };
+  }
+  if (!questions) return { behavior: 'allow', updatedInput: input };
+  return { behavior: 'allow', updatedInput: { ...(input as Record<string, unknown>), answers: outcome.answers ?? {} } };
+};
 
 export type AskRequestType = {
   questId: string;
@@ -151,10 +181,8 @@ export class ApprovalBroker {
       }
       try {
         const body = JSON.parse(await readBody(req)) as ApprovalRequestType;
-        const decision = await this.request(body);
-        const payload = decision === Decision.DENY
-          ? { behavior: 'deny', message: 'The user denied this action in Trainer HQ.' }
-          : { behavior: 'allow', updatedInput: body.input };
+        const outcome = await this.request(body);
+        const payload = permissionPayload(body.input, outcome, !!readQuestions(body.tool_name, body.input));
         res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(payload));
       } catch (error) {
         res.writeHead(500).end(JSON.stringify({ behavior: 'deny', message: (error as Error).message }));
@@ -168,32 +196,35 @@ export class ApprovalBroker {
     });
   }
 
-  private request(body: ApprovalRequestType): Promise<DecisionType> {
-    if (this.questAllows.get(body.questId)?.has(allowKey(body.tool_name, body.input))) return Promise.resolve(Decision.ALLOW);
+  private request(body: ApprovalRequestType): Promise<OutcomeType> {
+    const questions = readQuestions(body.tool_name, body.input);
+    // A question always needs an answer, so "allow for this quest" never skips one.
+    if (!questions && this.questAllows.get(body.questId)?.has(allowKey(body.tool_name, body.input))) return Promise.resolve({ decision: Decision.ALLOW });
     return new Promise((resolve) => {
       const approval: ApprovalType = {
         id: randomUUID(),
         questId: body.questId,
         creatureId: this.creatureForQuest(body.questId) ?? '',
         toolName: body.tool_name,
-        summary: summarizeToolInput(body.tool_name, body.input),
+        summary: questions ? questions.map((item) => item.question).join('\n') : summarizeToolInput(body.tool_name, body.input),
         at: Date.now(),
+        ...(questions ? { questions } : {}),
       };
       this.pending.set(approval.id, { approval, input: body.input, resolve });
       this.onChange();
     });
   }
 
-  decide(id: string, decision: DecisionType): void {
+  decide(id: string, decision: DecisionType, answers?: Record<string, string>): void {
     const entry = this.pending.get(id);
     if (!entry) return;
-    if (decision === Decision.ALLOW_QUEST) {
+    if (decision === Decision.ALLOW_QUEST && !entry.approval.questions) {
       const set = this.questAllows.get(entry.approval.questId) ?? new Set<string>();
       set.add(allowKey(entry.approval.toolName, entry.input));
       this.questAllows.set(entry.approval.questId, set);
     }
     this.pending.delete(id);
-    entry.resolve(decision);
+    entry.resolve({ decision, answers });
     this.onChange();
   }
 

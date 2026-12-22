@@ -172,6 +172,19 @@ export type ThreadCreateRequestType = {
   worktree: boolean;
 };
 
+// A question Claude asks with AskUserQuestion, shown as a form instead of an allow/deny card.
+export type QuestionOptionType = {
+  label: string;
+  description?: string;
+};
+
+export type QuestionType = {
+  question: string;
+  header?: string;
+  multiSelect?: boolean;
+  options: QuestionOptionType[];
+};
+
 export type ApprovalType = {
   id: string;
   questId: string;
@@ -179,6 +192,7 @@ export type ApprovalType = {
   toolName: string;
   summary: string;
   at: number;
+  questions?: QuestionType[];
 };
 
 export type DaycareNoteType = {
@@ -440,6 +454,8 @@ export type SkillInstallRequestType = {
 export type ApprovalDecisionType = {
   id: string;
   decision: DecisionType;
+  // For a question: the answer to each, keyed by the question's text.
+  answers?: Record<string, string>;
 };
 
 export type DaycareDecisionType = {

@@ -985,7 +985,7 @@ export class Hq {
   }
 
   decideApproval(decision: ApprovalDecisionType): void {
-    this.approvals.decide(decision.id, decision.decision);
+    this.approvals.decide(decision.id, decision.decision, decision.answers);
   }
 
   createThread(request: ThreadCreateRequestType): string {
